@@ -1,0 +1,252 @@
+-- ============================================================================
+-- PROYECTO: SISTEMA DE INVENTARIO Y CONTROL DE MATERIAL MENOR (BOMBEROS)
+-- ASIGNATURA: TALLER DE BASES DE DATOS (PRO202) - AIEP
+-- ESTUDIANTE: HÉCTOR LEMUS SILVA
+-- SOCIO COMUNITARIO: 1RA COMPAÑÍA BOMBEROS DE QUIRIHUE
+-- MOTOR: MICROSOFT SQL SERVER
+-- ============================================================================
+
+-- 1. CREACIÓN Y LIMPIEZA DE LA BASE DE DATOS
+IF DB_ID('inventario_bomberos_quirihue') IS NOT NULL
+BEGIN
+    ALTER DATABASE inventario_bomberos_quirihue SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE inventario_bomberos_quirihue;
+END
+GO
+
+CREATE DATABASE inventario_bomberos_quirihue;
+GO
+
+USE inventario_bomberos_quirihue;
+GO
+
+-- ============================================================================
+-- 2. TABLAS MAESTRAS (ESTRUCTURA DDL)
+-- ============================================================================
+
+-- Tabla: CARRO
+CREATE TABLE CARRO (
+    id_carro INT IDENTITY(1,1) PRIMARY KEY,
+    codigo_carro VARCHAR(10) NOT NULL UNIQUE,
+    tipo_unidad VARCHAR(50) NOT NULL,
+    estado VARCHAR(20) DEFAULT 'En Servicio'
+);
+
+-- Tabla: CATEGORIA
+CREATE TABLE CATEGORIA (
+    id_categoria INT IDENTITY(1,1) PRIMARY KEY,
+    nombre_categoria VARCHAR(50) NOT NULL UNIQUE,
+    descripcion VARCHAR(MAX)
+);
+
+-- Tabla: UBICACION_COMPARTIMENTO
+CREATE TABLE UBICACION_COMPARTIMENTO (
+    id_ubicacion INT IDENTITY(1,1) PRIMARY KEY,
+    id_carro INT NOT NULL,
+    nombre_compartimento VARCHAR(100) NOT NULL,
+    FOREIGN KEY (id_carro) REFERENCES CARRO(id_carro) ON DELETE CASCADE
+);
+
+-- Tabla: VOLUNTARIO
+CREATE TABLE VOLUNTARIO (
+    id_voluntario INT IDENTITY(1,1) PRIMARY KEY,
+    rut VARCHAR(12) NOT NULL UNIQUE,
+    nombre VARCHAR(50) NOT NULL,
+    apellido VARCHAR(50) NOT NULL,
+    cargo VARCHAR(50) DEFAULT 'Voluntario',
+    rol_sistema VARCHAR(20) DEFAULT 'Usuario'
+);
+
+-- Tabla: MATERIAL_MENOR
+CREATE TABLE MATERIAL_MENOR (
+    id_material INT IDENTITY(1,1) PRIMARY KEY,
+    codigo_qr VARCHAR(50) NOT NULL UNIQUE,
+    nombre_equipo VARCHAR(100) NOT NULL,
+    marca VARCHAR(50),
+    modelo VARCHAR(50),
+    id_categoria INT NOT NULL,
+    id_ubicacion INT NOT NULL,
+    cantidad INT DEFAULT 1,
+    unidad_medida VARCHAR(20) DEFAULT 'Unidad',
+    valor_estimado_clp DECIMAL(12,2) DEFAULT 0,
+    estado_operativo VARCHAR(30) DEFAULT 'Operativo',
+    requiere_mantencion BIT DEFAULT 0,
+    fecha_proxima_mantencion DATE,
+    FOREIGN KEY (id_categoria) REFERENCES CATEGORIA(id_categoria),
+    FOREIGN KEY (id_ubicacion) REFERENCES UBICACION_COMPARTIMENTO(id_ubicacion)
+);
+
+-- Tabla: REVISION_INVENTARIO
+CREATE TABLE REVISION_INVENTARIO (
+    id_revision INT IDENTITY(1,1) PRIMARY KEY,
+    fecha_hora DATETIME DEFAULT GETDATE(),
+    id_carro INT NOT NULL,
+    id_voluntario INT NOT NULL,
+    tipo_evento VARCHAR(50) DEFAULT 'Post-Emergencia',
+    observaciones_generales VARCHAR(MAX),
+    FOREIGN KEY (id_carro) REFERENCES CARRO(id_carro),
+    FOREIGN KEY (id_voluntario) REFERENCES VOLUNTARIO(id_voluntario)
+);
+
+-- Tabla: DETALLE_REVISION
+CREATE TABLE DETALLE_REVISION (
+    id_detalle INT IDENTITY(1,1) PRIMARY KEY,
+    id_revision INT NOT NULL,
+    id_material INT NOT NULL,
+    estado_verificado VARCHAR(30) NOT NULL,
+    observacion_especifica VARCHAR(255),
+    FOREIGN KEY (id_revision) REFERENCES REVISION_INVENTARIO(id_revision) ON DELETE CASCADE,
+    FOREIGN KEY (id_material) REFERENCES MATERIAL_MENOR(id_material)
+);
+GO
+
+-- ============================================================================
+-- 3. INSERCIÓN DE DATOS REALES DE LA 1RA COMPAÑÍA (DML)
+-- ============================================================================
+
+-- CARROS
+INSERT INTO CARRO (codigo_carro, tipo_unidad) VALUES 
+('BR-1', 'Rescate / Trauma / Estructura'),
+('BF-1', 'Forestal'),
+('Z-1',  'Cisterna / Abastecimiento'),
+('B-1',  'Urbano / Extinción');
+
+-- CATEGORÍAS
+INSERT INTO CATEGORIA (nombre_categoria, descripcion) VALUES 
+('ERA', 'Equipos de Respiración Autónoma y botellas de aire comprimido'),
+('Extricación', 'Herramientas hidráulicas y estabilización de rescate vehicular'),
+('Trauma y Salud', 'Mochilas de trauma, inmovilizadores, cuellos y oxígeno'),
+('Extinción y Agua', 'Mangueras, pitones, gemelos, trifulcas y reducciones'),
+('Herramientas Manuales', 'Halligans, hachas, bicheros, napoleones y combos'),
+('Equipos Eléctricos y Motores', 'Motosierras, generadores, focos Milwaukee y esmeriles');
+
+-- UBICACIONES (id_ubicacion 1 al 8)
+INSERT INTO UBICACION_COMPARTIMENTO (id_carro, nombre_compartimento) VALUES 
+(1, 'BR-1 - Pre-Cabina'),
+(1, 'BR-1 - Cortina Izquierda Primera'),
+(1, 'BR-1 - Cortina Derecha Segunda'),
+(1, 'BR-1 - Cajonera de Cubierta'),
+(2, 'BF-1 - Pre-Cabina'),
+(2, 'BF-1 - Cortina Izquierda Primera'),
+(3, 'Z-1 - Cortina Derecha Primera'),
+(4, 'B-1 - Cortina Izquierda Primera');
+
+-- VOLUNTARIO
+INSERT INTO VOLUNTARIO (rut, nombre, apellido, cargo, rol_sistema) VALUES 
+('18.234.567-8', 'Héctor', 'Lemus Silva', 'Voluntario', 'Admin');
+
+-- MATERIALES INICIALES (ALTO VALOR PATRIMONIAL Y CRÍTICOS)
+INSERT INTO MATERIAL_MENOR 
+(codigo_qr, nombre_equipo, marca, modelo, id_categoria, id_ubicacion, cantidad, unidad_medida, valor_estimado_clp, requiere_mantencion, fecha_proxima_mantencion)
+VALUES 
+('MAT-BR1-ERA01', 'Equipo de Respiración Autocontenido 4500 PSI', 'Scott', 'Arnés + Máscara', 1, 1, 4, 'Unidad', 7000000.00, 1, '2026-12-01'),
+('MAT-Z1-BOT01',  'Botella de Aire Comprimido MSA', 'MSA', 'Cilindro 4500', 1, 7, 4, 'Unidad', 1500000.00, 1, '2026-12-01'),
+('MAT-BR1-EXT01', 'Cizalla de Extricación', 'Res-Q-Jack', 'Hidráulica', 2, 3, 1, 'Unidad', 10000000.00, 1, '2027-01-10'),
+('MAT-BR1-EXT02', 'Expansor de Extricación', 'Res-Q-Jack', 'Hidráulico', 2, 3, 1, 'Unidad', 8000000.00, 1, '2027-01-10'),
+('MAT-BR1-HER01', 'Halligan de Rescate', 'ProBar', '36 Pulgadas', 5, 4, 1, 'Unidad', 350000.00, 0, NULL),
+('MAT-BR1-HER02', 'Hacha de Bombero', 'Standard', 'Cabeza Plana', 5, 4, 3, 'Unidad', 120000.00, 0, NULL),
+('MAT-BF1-MOT01', 'Motosierra Forestal', 'Stihl', 'MS361', 6, 6, 1, 'Unidad', 850000.00, 1, '2026-10-30'),
+('MAT-BR1-AGU01', 'Pitón de 75"', 'Protek', 'Negro Regulable', 4, 2, 1, 'Unidad', 450000.00, 0, NULL),
+('MAT-BR1-AGU02', 'Línea de Alimentación 75" (25 mts)', 'Fire Hose', 'Rojo', 4, 2, 2, 'Metros', 250000.00, 0, NULL);
+
+-- INSERCIÓN MASIVA DE MATERIAL MENOR RESTANTE (INVENTARIO 1RA COMPAÑÍA)
+
+-- 1. MATERIAL RESTANTE MÓVIL BR-1 (Rescate / Trauma)
+INSERT INTO MATERIAL_MENOR (codigo_qr, nombre_equipo, marca, id_categoria, id_ubicacion, cantidad, unidad_medida, valor_estimado_clp) VALUES
+('MAT-BR1-CAB01', 'Trípode de Iluminación LED', 'Milwaukee', 6, 1, 1, 'Unidad', 450000.00),
+('MAT-BR1-CAB02', 'Detector de Voltaje HOT STICK (Bastón)', 'Hot Stick', 5, 1, 1, 'Unidad', 380000.00),
+('MAT-BR1-CAB03', 'Móvil de Comunicación', 'Motorola', 6, 1, 1, 'Unidad', 600000.00),
+('MAT-BR1-CAB04', 'Linterna Naranja', 'Streamlight', 6, 1, 1, 'Unidad', 150000.00),
+('MAT-BR1-CAB05', 'Cilindro de Oxígeno', 'Generic', 3, 1, 1, 'Unidad', 250000.00),
+('MAT-BR1-TRM01', 'Mochila de Trauma Completa', 'Generic', 3, 1, 1, 'Unidad', 500000.00),
+('MAT-BR1-GAS01', 'Detector de Gases (SENSIT + MSA ALTAIR)', 'MSA / Sensit', 6, 1, 2, 'Unidad', 2500000.00),
+('MAT-BR1-TAL01', 'Taladro de Impacto y Esmeril Angular', 'Milwaukee', 6, 2, 2, 'Unidad', 750000.00),
+('MAT-BR1-MOT01', 'Motoamoladora y Sierra Sable', 'Makita', 6, 2, 2, 'Unidad', 1100000.00),
+('MAT-BR1-AGU03', 'Trifulca Roja y Gemelos Rojos', 'Generic', 4, 2, 3, 'Unidad', 350000.00),
+('MAT-BR1-EST01', 'Estabilizadores Roscados y Ratchet', 'Res-Q-Jack', 2, 3, 4, 'Unidad', 3200000.00),
+('MAT-BR1-TAB01', 'Tablas Espinales Adulto y Pediátrica', 'Generic', 3, 3, 5, 'Unidad', 400000.00),
+('MAT-BR1-CUB01', 'Escala Simple, Techo y 2 Cuerpos', 'Generic', 5, 4, 4, 'Unidad', 1200000.00);
+
+-- 2. MATERIAL RESTANTE MÓVIL BF-1 (Forestal)
+INSERT INTO MATERIAL_MENOR (codigo_qr, nombre_equipo, marca, id_categoria, id_ubicacion, cantidad, unidad_medida, valor_estimado_clp) VALUES
+('MAT-BF1-BOM01', 'Bomba de Espalda 15 Litros', 'Indian', 4, 6, 3, 'Unidad', 220000.00),
+('MAT-BF1-MOT02', 'Motobomba de Rescate', 'Darley', 6, 6, 1, 'Unidad', 1800000.00),
+('MAT-BF1-HER01', 'Herramientas McLeod', 'Generic', 5, 6, 5, 'Unidad', 180000.00),
+('MAT-BF1-HER02', 'Rozones y Azadones Forestales', 'Generic', 5, 6, 4, 'Unidad', 120000.00),
+('MAT-BF1-AGU01', 'Mangueras Forestales 38" (25 mts)', 'Fire Hose', 4, 6, 5, 'Metros', 350000.00);
+
+-- 3. MATERIAL RESTANTE MÓVIL Z-1 (Cisterna)
+INSERT INTO MATERIAL_MENOR (codigo_qr, nombre_equipo, marca, id_categoria, id_ubicacion, cantidad, unidad_medida, valor_estimado_clp) VALUES
+('MAT-Z1-VEN01', 'Ventilador de Presión Positiva', 'Neo Leader', 6, 7, 1, 'Unidad', 1900000.00),
+('MAT-Z1-MOT01', 'Motobomba Portátil B30 XT', 'Honda', 6, 7, 1, 'Unidad', 1200000.00),
+('MAT-Z1-AGU01', 'Líneas de Llenado de Grifo 75" (25 mts)', 'Generic', 4, 7, 6, 'Metros', 600000.00),
+('MAT-Z1-AGU02', 'Filtro, Flotador y Malla de Succión', 'Generic', 4, 7, 3, 'Unidad', 280000.00),
+('MAT-Z1-CHO01', 'Chorizos de Succión 110" y 75"', 'Generic', 4, 7, 5, 'Unidad', 850000.00);
+
+-- 4. MATERIAL RESTANTE MÓVIL B-1 (Urbano)
+INSERT INTO MATERIAL_MENOR (codigo_qr, nombre_equipo, marca, id_categoria, id_ubicacion, cantidad, unidad_medida, valor_estimado_clp) VALUES
+('MAT-B1-AGU01', 'Líneas de 52" y 75" (15 y 25 mts)', 'Fire Hose', 4, 8, 6, 'Metros', 720000.00),
+('MAT-B1-AGU02', 'Pitones Regulables', 'POK', 4, 8, 3, 'Unidad', 650000.00),
+('MAT-B1-VAL01', 'Válvulas Anti Golpe de Ariete y Llaves', 'Generic', 4, 8, 4, 'Unidad', 210000.00),
+('MAT-B1-POL01', 'Pollo Forestal (3 líneas + Pitón)', 'Generic', 4, 8, 1, 'Unidad', 400000.00);
+GO
+
+-- ============================================================================
+-- 4. PROCEDIMIENTOS ALMACENADOS Y CONSULTAS SQL DE OPERACIÓN
+-- ============================================================================
+
+-- Procedimiento Almacenado para consultar inventario por código de carro
+CREATE OR ALTER PROCEDURE sp_ConsultarInventarioPorCarro
+    @CodigoCarro VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT 
+        c.codigo_carro AS Carro,
+        u.nombre_compartimento AS Compartimento,
+        m.codigo_qr AS Codigo_QR,
+        m.nombre_equipo AS Equipo,
+        m.marca AS Marca,
+        m.cantidad AS Cantidad,
+        m.unidad_medida AS Unidad,
+        m.valor_estimado_clp AS Valor_Unitario_CLP,
+        (m.cantidad * m.valor_estimado_clp) AS Valor_Total_CLP,
+        m.estado_operativo AS Estado
+    FROM MATERIAL_MENOR m
+    INNER JOIN UBICACION_COMPARTIMENTO u ON m.id_ubicacion = u.id_ubicacion
+    INNER JOIN CARRO c ON u.id_carro = c.id_carro
+    WHERE c.codigo_carro = @CodigoCarro
+    ORDER BY u.nombre_compartimento, m.nombre_equipo;
+END;
+GO
+
+-- Consulta de ejemplo 1: Ejecutar procedimiento por carro
+EXEC sp_ConsultarInventarioPorCarro 'BR-1';
+GO
+
+-- Consulta de ejemplo 2: Alerta de mantenimiento preventivo
+SELECT 
+    m.codigo_qr,
+    m.nombre_equipo,
+    m.marca,
+    m.fecha_proxima_mantencion,
+    DATEDIFF(day, GETDATE(), m.fecha_proxima_mantencion) AS Dias_Restantes
+FROM MATERIAL_MENOR m
+WHERE m.requiere_mantencion = 1
+ORDER BY m.fecha_proxima_mantencion ASC;
+GO
+
+-- Consulta de ejemplo 3: Resumen patrimonial por unidad operativa
+SELECT 
+    c.codigo_carro AS Carro,
+    c.tipo_unidad AS Tipo_Unidad,
+    COUNT(m.id_material) AS Tipos_De_Equipo,
+    SUM(m.cantidad) AS Total_Piezas_Fisicas,
+    SUM(m.cantidad * m.valor_estimado_clp) AS Valor_Patrimonial_CLP
+FROM CARRO c
+LEFT JOIN UBICACION_COMPARTIMENTO u ON c.id_carro = u.id_carro
+LEFT JOIN MATERIAL_MENOR m ON u.id_ubicacion = m.id_ubicacion
+GROUP BY c.codigo_carro, c.tipo_unidad
+ORDER BY Valor_Patrimonial_CLP DESC;
+GO
